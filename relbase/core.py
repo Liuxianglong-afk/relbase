@@ -1,11 +1,16 @@
 """Reliability-matched baselines for the between-person overlap of extreme normative deviations.
 
-Generative model (P features per person):
-    true deviation      T_i = sqrt(s) * C + sqrt(1 - s) * U_i
-    observed deviation  z_i = k * [sqrt(r) * T_i + sqrt(1 - r) * E_i]
-C is a pattern shared by the whole group (drawn once per replicate), U_i an individual pattern,
-E_i measurement noise; s is the shared fraction and r the feature reliability (scalar or one per feature).
+Generative model (P features per person), three sources of variation (default, `parameterization="three_source"`):
+    observed deviation  z_i = k * [sqrt(a) * C + sqrt(b) * U_i + sqrt(c) * E_i] / sqrt(a + b + c)
+with b = r, c = 1 - r and a = r * s / (1 - s). C is a pattern shared by the whole group (drawn once per replicate),
+U_i a stable individual pattern and E_i within-person variability (measurement error and other within-person
+change); r is the feature reliability (scalar or one per feature) and s = a / (a + b) the shared fraction of the
+stable signal. The achieved test-retest ICC equals r for every s (0 <= s < 1).
 C and U are drawn with the spatial correlation R_signal, E with R_noise (identity if not given).
+
+`parameterization="original"` reproduces version 0.1, in which T_i = sqrt(s) * C + sqrt(1 - s) * U_i and
+z_i = k * [sqrt(r) * T_i + sqrt(1 - r) * E_i]; there the achieved ICC is r(1 - s) / [r(1 - s) + 1 - r] and falls
+as s rises. Both parameterizations give identical draws for s = 0.
 
 With `marginal` (observed deviation scores, or their quantiles), the Gaussian values (k = 1) are mapped
 through the normal CDF onto the empirical distribution, so that simulated extremes have the observed tail
@@ -21,7 +26,8 @@ except ImportError:  # scipy is optional
     _ndtr = np.vectorize(lambda x: 0.5 * (1.0 + math.erf(x / math.sqrt(2.0))), otypes=[float])
 
 DEFAULT_SEEDS = (42, 7, 123, 2024)
-DEFAULT_S_GRID = (0.0, 0.25, 0.5, 0.75, 1.0)
+DEFAULT_S_GRID = (0.0, 0.1, 0.25, 0.5, 0.75, 0.9)
+PARAMETERIZATIONS = ("three_source", "original")
 
 
 def extreme_indicator(z, threshold=2.0):
@@ -116,7 +122,11 @@ def _cholesky(R, jitter):
 class BaselineModel:
     """Simulates deviation maps under the model above and summarizes their between-person overlap."""
 
-    def __init__(self, R_signal=None, R_noise=None, n_features=None, scale=1.0, threshold=2.0, jitter=1e-6, marginal=None):
+    def __init__(self, R_signal=None, R_noise=None, n_features=None, scale=1.0, threshold=2.0, jitter=1e-6, marginal=None,
+                 parameterization="three_source"):
+        if parameterization not in PARAMETERIZATIONS:
+            raise ValueError(f"parameterization must be one of {PARAMETERIZATIONS}")
+        self.parameterization = parameterization
         if R_signal is None and n_features is None:
             raise ValueError("give R_signal or n_features")
         self.P = int(np.asarray(R_signal).shape[0]) if R_signal is not None else int(n_features)
@@ -150,17 +160,25 @@ class BaselineModel:
             raise ValueError("reliability must lie in [0, 1]")
         return r
 
-    def _true(self, rng, n, shared_fraction, n_subtypes):
-        """True deviations: each participant's subtype pattern (weight s) plus an individual pattern (weight 1 - s)."""
+    def _stable(self, rng, n, r, shared_fraction, n_subtypes):
+        """Stable part of the latent deviation, the weight of within-person variability and the normalizing factor."""
         s, k = float(shared_fraction), int(n_subtypes)
         if k < 1:
             raise ValueError("n_subtypes must be at least 1")
+        if not 0.0 <= s <= 1.0:
+            raise ValueError("shared_fraction must lie in [0, 1]")
+        if self.parameterization == "three_source" and s >= 1.0:
+            raise ValueError("the three-source model needs shared_fraction < 1 (s = 1 leaves no stable individual differences)")
         C = self._draw(rng, self.L_signal, k)
         g = np.zeros(n, dtype=int) if k == 1 else rng.permutation(np.arange(n) % k)  # equal-sized subtypes
-        return np.sqrt(s) * C[g] + np.sqrt(1 - s) * self._draw(rng, self.L_signal, n)
+        U = self._draw(rng, self.L_signal, n)
+        if self.parameterization == "original":
+            return np.sqrt(r) * (np.sqrt(s) * C[g] + np.sqrt(1 - s) * U), np.sqrt(1 - r), 1.0
+        a = r * s / (1.0 - s)
+        return np.sqrt(a) * C[g] + np.sqrt(r) * U, np.sqrt(1 - r), np.sqrt(a + 1.0)
 
-    def _measure(self, rng, T, r):
-        latent = np.sqrt(r) * T + np.sqrt(1 - r) * self._draw(rng, self.L_noise, T.shape[0])
+    def _measure(self, rng, stable, w_noise, norm):
+        latent = (stable + w_noise * self._draw(rng, self.L_noise, stable.shape[0])) / norm
         if self.marginal is not None:
             return self._to_marginal(latent)
         return self.scale * latent
@@ -169,16 +187,16 @@ class BaselineModel:
         """One simulated group: n participants x P features.
 
         With n_subtypes = k > 1, participants are split into k equal subtypes, each with its own shared pattern;
-        shared_fraction is then the fraction of true variance shared within a subtype.
+        shared_fraction is then the shared fraction of the stable signal within a subtype.
         """
         r = self._reliability(reliability)
-        return self._measure(rng, self._true(rng, n, shared_fraction, n_subtypes), r)
+        return self._measure(rng, *self._stable(rng, n, r, shared_fraction, n_subtypes))
 
     def simulate_pair(self, rng, n, reliability, shared_fraction=0.0, n_subtypes=1):
         """Two independent measurements (e.g. the halves of a scan) of the same simulated group."""
         r = self._reliability(reliability)
-        T = self._true(rng, n, shared_fraction, n_subtypes)
-        return self._measure(rng, T, r), self._measure(rng, T, r)
+        stable = self._stable(rng, n, r, shared_fraction, n_subtypes)
+        return self._measure(rng, *stable), self._measure(rng, *stable)
 
     def overlap_distribution(self, n, reliability, shared_fraction, metric="jaccard", reps=25, seed=42, n_subtypes=1):
         f = METRICS[metric]

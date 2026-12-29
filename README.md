@@ -10,13 +10,17 @@ fraction of shared true deviation, so that an observed overlap can be read again
 
 ## Model
 
-For P features per person:
+For P features per person, each deviation combines three sources of variation:
 
-    true deviation      T_i = sqrt(s) * C + sqrt(1 - s) * U_i
-    observed deviation  z_i = k * [sqrt(r) * T_i + sqrt(1 - r) * E_i]
+    observed deviation  z_i = k * [sqrt(a) * C + sqrt(b) * U_i + sqrt(c) * E_i] / sqrt(a + b + c)
+    with b = r, c = 1 - r and a = r * s / (1 - s)
 
-C is a pattern shared by the group, U_i an individual pattern, E_i measurement noise, s the shared
-fraction, r the reliability (one value or one per feature) and k the SD of observed z. C and U are drawn
+C is a pattern shared by the group, U_i a stable individual pattern, E_i within-person variability
+(measurement error and other changes within a person), r the reliability (one value or one per feature),
+s = a / (a + b) the shared fraction of the stable signal (0 <= s < 1) and k the SD of observed z. The
+achieved test-retest ICC equals r at every shared fraction, so overlap can be compared across s at equal
+reliability. `parameterization="original"` reproduces version 0.1, in which the achieved ICC fell as s
+rose (r(1 - s) / [r(1 - s) + 1 - r]); both versions give identical results for s = 0. C and U are drawn
 with the spatial correlation of deviation maps (`R_signal`), E with the spatial correlation of the
 difference between two measurements (`R_noise`); either may be omitted (independent features).
 
@@ -25,7 +29,7 @@ the group, or `marginal_quantiles` of them), the Gaussian values are mapped onto
 (a Gaussian copula), so simulated extremes occur at the observed rate at every threshold.
 
 Subtypes: with `n_subtypes=k`, participants are split into k equal-sized subtypes, each with its own shared
-pattern, and s is the fraction of true variance shared within a subtype (`simulate`, `overlap_distribution`,
+pattern, and s is the shared fraction of the stable signal within a subtype (`simulate`, `overlap_distribution`,
 `baseline_curve`; k = 1 is the model above).
 
 Repeated measurements: `simulate_pair` returns two independent measurements of the same simulated group,
@@ -44,7 +48,7 @@ Overlap metrics (extremes are |z| > threshold, with sign):
 
 Requires Python ≥ 3.9 and NumPy. Install the archived release or the current version from GitHub:
 
-    pip install git+https://github.com/Liuxianglong-afk/relbase.git@v0.1.2
+    pip install git+https://github.com/Liuxianglong-afk/relbase.git@v0.2.0
     pip install git+https://github.com/Liuxianglong-afk/relbase.git
 
 or, from a local copy of this folder, `pip install .`.
@@ -104,8 +108,8 @@ relbase; see `analysis/README.md`.
 
 If you use relbase, please cite the archived software release and the article that introduced it:
 
-- Software: Liu X. relbase (version 0.1.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.23891148
-- Article: Liu X, et al. Low reliability of individual normative deviations in resting-state functional connectivity limits inferences about heterogeneity in autism. <Journal>, <year>. <DOI>
+- Software: Liu X. relbase (version 0.2.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.23874913 (all versions)
+- Article: Liu X, et al. Low reliability of single-feature normative deviations in short resting-state functional connectivity scans limits overlap-based inferences about heterogeneity in autism. <Journal>, <year>. <DOI>
 
 `CITATION.cff` holds the same information in machine-readable form (GitHub shows it as "Cite this repository").
 

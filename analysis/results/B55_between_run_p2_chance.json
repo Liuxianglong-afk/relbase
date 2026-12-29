@@ -1,0 +1,44 @@
+{
+  "halves_check|dx=1|abide1": {
+    "n": 201,
+    "extreme_rate": 0.0619,
+    "p2": 0.0988,
+    "chance": 0.0426,
+    "ratio": 2.32
+  },
+  "halves_check|dx=1|abide2": {
+    "n": 135,
+    "extreme_rate": 0.0717,
+    "p2": 0.0709,
+    "chance": 0.0419,
+    "ratio": 1.69
+  },
+  "halves_check|dx=2|abide1": {
+    "n": 278,
+    "extreme_rate": 0.0663,
+    "p2": 0.0792,
+    "chance": 0.035,
+    "ratio": 2.26
+  },
+  "halves_check|dx=2|abide2": {
+    "n": 219,
+    "extreme_rate": 0.0627,
+    "p2": 0.0841,
+    "chance": 0.0327,
+    "ratio": 2.57
+  },
+  "runs|dx=1|pooled": {
+    "n": 43,
+    "extreme_rate": 0.0996,
+    "p2": 0.2071,
+    "chance": 0.1345,
+    "ratio": 1.54
+  },
+  "runs|dx=2|pooled": {
+    "n": 65,
+    "extreme_rate": 0.111,
+    "p2": 0.2085,
+    "chance": 0.0951,
+    "ratio": 2.19
+  }
+}

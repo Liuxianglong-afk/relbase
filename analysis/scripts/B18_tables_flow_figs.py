@@ -192,7 +192,7 @@ def main():
     axs[2].set_xticks([0, 1]); axs[2].set_xticklabels(["TC", "ASD"]); axs[2].set_ylim(-6, 75)
     axs[2].set_ylabel("Extremes per person (|z| > 2)")
     axs[2].set_title("c  Full data vs reproducible", loc="left", fontsize=9)
-    axs[2].text(0.5, 0.97, "light = full data · dark = both halves\nwhiskers 5–95th pct · numbers = medians", transform=axs[2].transAxes,
+    axs[2].text(0.5, 0.97, "light, full data; dark, both halves", transform=axs[2].transAxes,
                 ha="center", va="top", fontsize=6.2, color=MUTED)
     fig.tight_layout()
     save(fig, "F5_secondary")

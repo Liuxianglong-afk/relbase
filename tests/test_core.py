@@ -60,7 +60,10 @@ class TestModel(unittest.TestCase):
         self.model = BaselineModel(self.R, self.R, scale=1.1)
 
     def test_scale(self):
-        z = self.model.simulate(np.random.default_rng(3), 4000, 0.4, 0.5)
+        z = self.model.simulate(np.random.default_rng(3), 4000, 0.4, 0.0)
+        self.assertAlmostEqual(float(z.std()), 1.1, delta=0.03)
+        orig = BaselineModel(self.R, self.R, scale=1.1, parameterization="original")
+        z = orig.simulate(np.random.default_rng(3), 4000, 0.4, 0.5)
         self.assertAlmostEqual(float(z.std()), 1.1, delta=0.03)
 
     def test_reliability_matches_icc(self):
@@ -154,8 +157,8 @@ class TestSubtypesAndPairs(unittest.TestCase):
         np.testing.assert_array_equal(a, b)
 
     def test_subtypes_lower_overlap(self):
-        one = self.model.overlap_distribution(200, 0.9, 1.0, reps=10, seed=1).mean()
-        three = self.model.overlap_distribution(200, 0.9, 1.0, reps=10, seed=1, n_subtypes=3).mean()
+        one = self.model.overlap_distribution(200, 0.9, 0.9, reps=10, seed=1).mean()
+        three = self.model.overlap_distribution(200, 0.9, 0.9, reps=10, seed=1, n_subtypes=3).mean()
         none = self.model.overlap_distribution(200, 0.9, 0.0, reps=10, seed=1).mean()
         self.assertGreater(one, three)
         self.assertGreater(three, none)
@@ -172,6 +175,39 @@ class TestSubtypesAndPairs(unittest.TestCase):
         y = rng.standard_normal((30, 200))
         self.assertLess(identification_rate(x, y), 0.2)
         self.assertAlmostEqual(discriminability(x, y), 0.5, delta=0.05)
+
+
+class TestParameterization(unittest.TestCase):
+    """Three-source model keeps the achieved ICC fixed; the original parameterization does not."""
+
+    def setUp(self):
+        self.P = 30
+
+    def _icc(self, model, s):
+        a, b = model.simulate_pair(np.random.default_rng(7), 4000, 0.35, s)
+        return float(np.median(icc21(a, b)))
+
+    def test_three_source_fixes_achieved_icc(self):
+        m = BaselineModel(n_features=self.P)
+        for s in (0.0, 0.5, 0.9):
+            self.assertAlmostEqual(self._icc(m, s), 0.35, delta=0.03)
+
+    def test_original_icc_falls_with_s(self):
+        m = BaselineModel(n_features=self.P, parameterization="original")
+        for s in (0.0, 0.5):
+            expected = 0.35 * (1 - s) / (0.35 * (1 - s) + 0.65)
+            self.assertAlmostEqual(self._icc(m, s), expected, delta=0.03)
+
+    def test_identical_at_s0(self):
+        a = BaselineModel(n_features=self.P).simulate(np.random.default_rng(1), 40, 0.4, 0.0)
+        b = BaselineModel(n_features=self.P, parameterization="original").simulate(np.random.default_rng(1), 40, 0.4, 0.0)
+        np.testing.assert_array_equal(a, b)
+
+    def test_rejects_s1_and_bad_option(self):
+        with self.assertRaises(ValueError):
+            BaselineModel(n_features=self.P).simulate(np.random.default_rng(1), 10, 0.4, 1.0)
+        with self.assertRaises(ValueError):
+            BaselineModel(n_features=self.P, parameterization="other")
 
 
 if __name__ == "__main__":
